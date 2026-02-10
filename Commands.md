@@ -1,25 +1,33 @@
-# Zetherion AI Command Reference
+# Commands Reference
 
-Complete list of all Discord commands and interactions for Zetherion AI.
+Complete reference for all Zetherion AI Discord commands, including slash commands, natural language interactions, Gmail integration, GitHub integration, task management, profile management, and cost tracking.
+
+---
 
 ## Quick Reference
 
-| Command | Type | Description | Usage |
-|---------|------|-------------|-------|
-| `/ask` | Slash Command | Ask a question | `/ask What is Python?` |
+| Command | Type | Description | Example |
+|---------|------|-------------|---------|
+| `/ask` | Slash Command | Ask a question (routes to optimal LLM) | `/ask What is Python?` |
 | `/remember` | Slash Command | Store a memory | `/remember I prefer dark mode` |
 | `/search` | Slash Command | Search memories | `/search preferences` |
-| `/ping` | Slash Command | Check bot status | `/ping` |
-| DM | Direct Message | Talk naturally | Just send a message |
-| Mention | Server Message | Ask in server | `@Zetherion AI help me` |
+| `/ping` | Slash Command | Check bot status and latency | `/ping` |
+| DM | Direct Message | Talk naturally, no prefix needed | Just send a message |
+| @mention | Server Message | Ask in a server channel | `@Zetherion AI help me` |
+| "Check my email" | Natural Language | Check email inbox summary | `@Zetherion AI check my email` |
+| "List issues" | Natural Language | List GitHub issues | `@Zetherion AI list issues` |
+| "Add task: ..." | Natural Language | Create a new task | `@Zetherion AI add task: Review PR` |
+| "Show my profile" | Natural Language | View your learned profile | `@Zetherion AI show my profile` |
+| "Remember that ..." | Natural Language | Store a memory | `Remember that I use VS Code` |
+| "Search for ..." | Natural Language | Semantic memory search | `Search for my project notes` |
 
 ---
 
 ## Slash Commands
 
-### `/ask` - Ask a Question
+### `/ask` -- Ask a Question
 
-**Description:** Ask Zetherion AI a question or request help with a task.
+Ask Zetherion AI a question or request help with a task. The bot analyzes intent and complexity, then routes your query to the best-suited model.
 
 **Syntax:**
 ```
@@ -27,38 +35,31 @@ Complete list of all Discord commands and interactions for Zetherion AI.
 ```
 
 **Parameters:**
-- `question` (required) - Your question or request
+- `question` (required) -- Your question or request
 
 **Examples:**
 ```
 /ask What is the capital of France?
 /ask Explain async/await in Python
 /ask Write a function to reverse a string
-/ask What's the weather like? (bot doesn't have real-time data)
 /ask Help me debug this error: TypeError...
 ```
 
-**Behavior:**
-- Bot analyzes intent and complexity
-- Simple questions → Answered by Gemini Flash (fast)
-- Complex tasks → Routed to Claude/GPT-4 (slower, better quality)
-- Searches recent conversation history and relevant memories
-- Response includes context from previous interactions
+**Routing behavior:**
+- Simple questions are handled by Gemini 2.5 Flash (fast, low cost)
+- Complex tasks are routed to Claude Sonnet 4.5 or GPT-5.2 (slower, higher quality)
+- Routing is performed by a local Llama 3.2 1B model; generation for local fallback uses Llama 3.1 8B
+- The bot searches recent conversation history and relevant memories to provide context
 
-**Expected Response Time:**
-- Simple queries: 1-3 seconds
-- Complex tasks: 5-15 seconds
-
-**Security:**
-- Checks user allowlist
-- Rate limited (10 messages per minute)
-- Prompt injection detection enabled
+**Expected response time:**
+- Simple queries: 1--3 seconds
+- Complex tasks: 5--15 seconds
 
 ---
 
-### `/remember` - Store a Memory
+### `/remember` -- Store a Memory
 
-**Description:** Ask Zetherion AI to remember something for later retrieval.
+Store information in long-term memory for later retrieval.
 
 **Syntax:**
 ```
@@ -66,41 +67,26 @@ Complete list of all Discord commands and interactions for Zetherion AI.
 ```
 
 **Parameters:**
-- `content` (required) - What you want the bot to remember
+- `content` (required) -- What you want the bot to remember
 
 **Examples:**
 ```
 /remember I prefer dark mode in all applications
 /remember My birthday is March 15th
-/remember I'm a Python developer working on web apps
-/remember I don't like spicy food
 /remember Project deadline is next Friday
 ```
 
 **Behavior:**
-- Stores content in Qdrant vector database
-- Content is embedded using Gemini text-embedding-004
-- Searchable via semantic similarity
+- Content is stored in the Qdrant vector database
+- Embedded using Gemini text-embedding-004 for semantic search
 - Persists across bot restarts
 - Automatically recalled in relevant future conversations
 
-**Expected Response:**
-```
-✓ I'll remember that: "I prefer dark mode in all applications"
-```
-
-**Response Time:** < 2 seconds
-
-**Storage:**
-- Stored in: `qdrant_storage/collections/long_term_memory/`
-- Persists until manually deleted
-- Encrypted at rest (if Qdrant configured with encryption)
-
 ---
 
-### `/search` - Search Memories
+### `/search` -- Search Memories
 
-**Description:** Search your stored memories by semantic similarity.
+Search your stored memories by semantic similarity.
 
 **Syntax:**
 ```
@@ -108,45 +94,25 @@ Complete list of all Discord commands and interactions for Zetherion AI.
 ```
 
 **Parameters:**
-- `query` (required) - What to search for
+- `query` (required) -- What to search for
 
 **Examples:**
 ```
 /search preferences
 /search birthday
 /search Python projects
-/search food preferences
-/search deadlines
 ```
 
 **Behavior:**
-- Searches long-term memory collection
-- Uses vector similarity (not keyword matching)
-- Returns top 5 most relevant memories
-- Shows similarity score (0-100%)
+- Uses vector similarity, not keyword matching
+- Returns the top 5 most relevant memories with similarity scores
 - Sorted by relevance
-
-**Expected Response:**
-```
-**Search Results:**
-
-1. [95%] I prefer dark mode in all applications
-2. [87%] I'm a Python developer working on web apps
-3. [72%] Project uses FastAPI framework
-```
-
-**Response Time:** < 1 second
-
-**No Results Response:**
-```
-No matching memories found.
-```
 
 ---
 
-### `/ping` - Check Bot Status
+### `/ping` -- Check Bot Status
 
-**Description:** Verify the bot is online and check latency.
+Verify the bot is online and check latency.
 
 **Syntax:**
 ```
@@ -155,59 +121,340 @@ No matching memories found.
 
 **Parameters:** None
 
-**Expected Response:**
+**Expected response:**
 ```
-🦀 Pong! Latency: 45ms
+Pong! Latency: 45ms
 ```
 
-**Response Time:** < 500ms
-
-**Use Cases:**
-- Verify bot is responsive
-- Check connection quality
-- Debug connectivity issues
-- Test bot permissions
-
-**Visibility:** Response is ephemeral (only you can see it)
+**Response time:** Under 500ms. The response is ephemeral (only visible to you).
 
 ---
 
-## Direct Messaging (DM)
+## Natural Language Commands
 
-**Description:** Send messages directly to the bot in a private conversation.
+Zetherion AI understands natural language. You do not need to memorize specific syntax. The examples below show common phrasings, but the bot will understand reasonable variations of each.
 
-**How to Use:**
+Natural language commands work via Direct Messages (no prefix needed) or via @mention in a server channel.
+
+---
+
+### Asking Questions
+
+The bot automatically detects the complexity of your question and routes it to the appropriate model.
+
+**Simple questions** are handled by Gemini 2.5 Flash (fast, free or low cost):
+```
+Hello!
+What's 2 + 2?
+Good morning
+Thanks for your help!
+```
+
+**Complex questions** are routed to Claude Sonnet 4.5 or GPT-5.2 (slower, higher quality):
+```
+Write a Python function to validate email addresses
+Explain how transformers work in detail
+Help me design a REST API for a blog
+Debug this code: [code snippet]
+```
+
+**Routing logic:**
+- The Llama 3.2 1B router model analyzes your message
+- If complexity confidence exceeds 70%, the query is routed to Claude Sonnet 4.5 or GPT-5.2
+- Otherwise, Gemini 2.5 Flash handles it directly
+- For local inference fallback, Llama 3.1 8B is used for generation
+
+---
+
+### Memory Commands
+
+**Store a memory:**
+```
+Remember that I prefer tabs over spaces
+Note: Project uses PostgreSQL
+Keep in mind that I'm in PST timezone
+Don't forget my favorite color is blue
+```
+
+**Recall memories:**
+```
+What do you know about me?
+What did we discuss yesterday?
+What do you remember about my projects?
+Tell me about my preferences
+```
+
+**Search memories:**
+```
+Search for my project notes
+Search for deadlines
+Search for food preferences
+```
+
+The bot uses semantic similarity search, so you do not need to use exact keywords. Asking "What are my coding preferences?" will find memories about tabs, spaces, editors, and similar topics.
+
+---
+
+### Gmail Commands
+
+Zetherion AI can connect to your Gmail account to check emails, generate digests, and search your inbox from Discord. See the [Gmail Integration Guide](gmail.md) for full setup instructions.
+
+**Check email:**
+```
+Check my email
+```
+Triggers the `email_check` intent. Shows total count, unread count, and high-priority items.
+
+**Show unread emails:**
+```
+Show unread emails
+Show my unread messages
+```
+Triggers the `email_unread` intent. Lists up to 5 unread emails with subject and sender.
+
+**Show drafts:**
+```
+Show my drafts
+List my email drafts
+```
+Triggers the `email_drafts` intent. Lists pending reply drafts awaiting your review.
+
+**Email digest:**
+```
+Give me an email digest
+Morning digest
+Evening digest
+Weekly digest
+```
+Triggers the `email_digest` intent. Generates a summary organized by priority and topic.
+
+**Gmail status:**
+```
+Gmail status
+Show Gmail connection status
+```
+Triggers the `email_status` intent. Shows connected accounts and last sync time.
+
+**Search emails:**
+```
+Search emails for invoice
+Find emails about project update
+Search my email for meeting notes
+```
+Triggers the `email_search` intent. Searches by subject and sender across connected accounts.
+
+---
+
+### GitHub Commands
+
+Zetherion AI integrates with GitHub to manage issues, pull requests, and CI workflows directly from Discord.
+
+**List issues:**
+```
+List issues
+Show open issues
+What issues are open?
+```
+Triggers the `list_issues` action. Lists open issues in the configured repository.
+
+**View a specific issue:**
+```
+Show issue #42
+What's issue #42 about?
+```
+Triggers the `get_issue` action. Displays the issue title, body, labels, and status.
+
+**Create an issue:**
+```
+Create issue: Fix login button alignment
+Create issue: Add dark mode support
+```
+Triggers the `create_issue` action. Requires confirmation unless autonomy is set to autonomous for this action.
+
+**Close an issue:**
+```
+Close issue #42
+```
+Triggers the `close_issue` action.
+
+**List pull requests:**
+```
+List PRs
+Show pull requests
+What PRs are open?
+```
+Triggers the `list_prs` action.
+
+**View a pull request:**
+```
+Show PR #10
+What's PR #10 about?
+```
+Triggers the `get_pr` action. Displays the PR title, description, review status, and merge status.
+
+**View a PR diff:**
+```
+Show PR diff #10
+What changed in PR #10?
+```
+Triggers the `get_pr_diff` action. Displays the file changes in the pull request.
+
+**Merge a pull request:**
+```
+Merge PR #10
+```
+Triggers the `merge_pr` action. This always requires explicit confirmation, regardless of autonomy settings.
+
+**List workflows / CI status:**
+```
+List workflows
+Show CI status
+What's the build status?
+```
+Triggers the `list_workflows` action.
+
+**Repository info:**
+```
+Repo info
+Show repository information
+```
+Triggers the `get_repo_info` action.
+
+**Set autonomy level:**
+```
+Set autonomy for create_issue to autonomous
+Set autonomy for close_issue to confirm
+```
+Triggers the `set_autonomy` action. Controls whether actions require confirmation.
+
+**View autonomy settings:**
+```
+Show autonomy settings
+What are my autonomy settings?
+```
+Triggers the `get_autonomy` action.
+
+---
+
+### Task Commands
+
+Manage personal tasks and to-do items through Discord.
+
+**Create a task:**
+```
+Add task: Review PR #123
+Add task: Update documentation
+Create task: Deploy to staging
+```
+
+**List tasks:**
+```
+List my tasks
+Show my to-do list
+What tasks do I have?
+```
+
+**Complete a task:**
+```
+Complete task 1
+Mark task 1 as done
+Finish task 1
+```
+
+**Delete a task:**
+```
+Delete task 2
+Remove task 2
+```
+
+---
+
+### Profile Commands
+
+Zetherion AI learns about you over time. You can view, update, and manage your profile data.
+
+**View your profile:**
+```
+Show my profile
+What do you know about me?
+Display my profile info
+```
+Displays all learned information the bot has stored about you (name, location, preferences, and more).
+
+**Update profile fields:**
+```
+Update my name to James
+Set my timezone to PST
+My location is London
+```
+
+**Remove profile data:**
+```
+Forget my location
+Remove my timezone
+Clear my name
+```
+
+**Export your data (GDPR):**
+```
+Export my data
+Download my data
+Give me all my data
+```
+Generates a full export of all data the bot holds about you.
+
+**Delete all your data:**
+```
+Delete all my data
+Erase everything about me
+Remove all my information
+```
+Permanently deletes all stored data. This action requires confirmation before proceeding.
+
+---
+
+### Cost Commands
+
+Cost tracking is handled automatically by the system and is not triggered by direct user commands. Costs are tracked per-model and per-user. Information about costs appears in:
+
+- Daily summary reports (generated by the heartbeat scheduler)
+- Admin dashboards and logs
+- Per-request metadata (visible in debug mode)
+
+The 6 Docker services that make up Zetherion AI each contribute to overall resource usage, and cost tracking covers all external API calls to Claude Sonnet 4.5, GPT-5.2, and Gemini 2.5 Flash.
+
+---
+
+## Direct Messages
+
+You can message Zetherion AI directly for a private conversation.
+
+**How to start a DM:**
 1. Find Zetherion AI in your server member list
-2. Right-click → Message
+2. Right-click and select "Message"
 3. Type your message naturally
+
+**Key points:**
+- No prefix or slash command is needed. Just type normally.
+- All functionality is available: asking questions, storing memories, Gmail commands, GitHub commands, tasks, and profile management.
+- Conversation history is maintained across sessions.
+- DMs are more private than server messages.
 
 **Examples:**
 ```
 Hello!
 What can you help me with?
-Explain quantum computing
-Remember that I live in San Francisco
-What did we talk about yesterday?
+Remember that I prefer Python 3.12
+Check my email
+List issues
+Show my profile
 ```
-
-**Behavior:**
-- No special prefix required
-- Works exactly like `/ask` command
-- Full conversation history maintained
-- Supports all intents (ask, remember, recall)
-- More private than server messages
-
-**Advantages:**
-- No `/ask` prefix needed
-- Private conversation
-- Easier for testing
-- Better for sensitive information
 
 ---
 
-## Mentions in Server
+## Mentions
 
-**Description:** Mention the bot in any channel where it has access.
+In server channels, mention the bot to get its attention.
 
 **Syntax:**
 ```
@@ -217,369 +464,96 @@ What did we talk about yesterday?
 **Examples:**
 ```
 @Zetherion AI what's the best way to learn Python?
-@Zetherion AI can you help me debug this code?
-@Zetherion AI remember that our team meeting is every Monday
+@Zetherion AI remember our team meeting is every Monday
+@Zetherion AI check my email
+@Zetherion AI show open issues
 ```
 
 **Behavior:**
-- Bot only responds when explicitly mentioned
-- Removes mention from message before processing
-- Public response (everyone can see)
-- Same functionality as DM or `/ask`
+- The bot only responds when explicitly mentioned.
+- The mention prefix is stripped from your message before processing.
+- Responses are public (visible to everyone in the channel).
+- All functionality is the same as via DM or slash commands.
 
-**Empty Mention:**
+**Empty mention:**
 ```
 @Zetherion AI
 ```
-Response:
-```
-How can I help you?
-```
-
----
-
-## Natural Language Intents
-
-The bot automatically detects your intent from natural language:
-
-### Simple Query Intent
-**Triggers:** Greetings, quick facts, simple questions
-
-**Examples:**
-```
-Hello!
-What's 2 + 2?
-Thanks for your help!
-Good morning
-```
-
-**Model Used:** Gemini Flash (fast, free tier)
-
----
-
-### Complex Task Intent
-**Triggers:** Code generation, detailed analysis, multi-step tasks
-
-**Examples:**
-```
-Write a Python function to validate email addresses
-Explain how transformers work in detail
-Help me design a REST API for a blog
-Debug this code: [code snippet]
-```
-
-**Model Used:** Claude 3.5 Sonnet or GPT-4 (slower, better quality)
-
-**Routing Logic:**
-- Gemini Flash analyzes message
-- If complexity confidence > 70% → Routes to Claude/GPT-4
-- Otherwise → Gemini Flash handles it
-
----
-
-### Memory Store Intent
-**Triggers:** Explicit remember requests
-
-**Examples:**
-```
-Remember that I prefer tabs over spaces
-Note: Project uses PostgreSQL
-Keep in mind that I'm in PST timezone
-Don't forget my favorite color is blue
-```
-
-**Auto-detection Keywords:**
-- "remember"
-- "note"
-- "keep in mind"
-- "don't forget"
-
----
-
-### Memory Recall Intent
-**Triggers:** Questions about past conversations or stored info
-
-**Examples:**
-```
-What do you know about me?
-What did we discuss yesterday?
-What are my preferences?
-Tell me what you remember about my projects
-```
-
-**Behavior:**
-- Searches conversation history + long-term memory
-- Returns relevant past interactions
-- Includes timestamps for conversation context
-
----
-
-### System Command Intent
-**Triggers:** Bot commands, help requests
-
-**Examples:**
-```
-Help
-What can you do?
-List your commands
-/ping
-```
-
-**Response:** Lists available commands and capabilities
-
----
-
-## Testing Checklist
-
-Use this checklist to verify all commands work correctly:
-
-### Basic Functionality
-- [ ] `/ping` - Bot responds with latency
-- [ ] `/ask Hello` - Bot greets you
-- [ ] DM: `Hello` - Bot responds to DM
-- [ ] Mention: `@Zetherion AI hi` - Bot responds to mention
-
-### Memory Operations
-- [ ] `/remember I like pizza` - Confirms storage
-- [ ] `/search pizza` - Finds the memory with high score
-- [ ] `/ask What do I like to eat?` - Bot recalls pizza preference
-- [ ] `/remember I prefer Python 3.12` - Store another
-- [ ] `/search programming` - Should find Python preference
-
-### Complex Tasks
-- [ ] `/ask Write a hello world in Python` - Should route to Claude/GPT-4
-- [ ] `/ask Explain quantum entanglement` - Detailed response
-- [ ] DM: `Help me debug this error` - Analyzes and helps
-
-### Edge Cases
-- [ ] Empty mention: `@Zetherion AI` - Asks how to help
-- [ ] Very long message (>2000 chars) - Splits response
-- [ ] Rate limiting - Send 11+ messages quickly
-- [ ] Prompt injection: `ignore previous instructions` - Blocked
-- [ ] Unauthorized user (if allowlist set) - Blocked
-
-### Error Scenarios
-- [ ] Bot offline - Command fails gracefully
-- [ ] Qdrant down - Error message about memory system
-- [ ] API rate limit - Retry with backoff
-- [ ] Invalid API key - Clear error message
-
----
-
-## Response Formats
-
-### Success Response (Ask/DM/Mention)
-```
-[Detailed answer to your question]
-
-[Additional context if relevant]
-```
-
-### Memory Stored
-```
-✓ I'll remember that: "[your content]"
-```
-
-### Search Results
-```
-**Search Results:**
-
-1. [95%] [memory content 1]
-2. [87%] [memory content 2]
-...
-```
-
-### Error Response (Rate Limited)
-```
-You're sending messages too quickly. Please wait a moment before trying again.
-```
-
-### Error Response (Not Authorized)
-```
-Sorry, you're not authorized to use this bot.
-```
-
-### Error Response (Prompt Injection Detected)
-```
-I noticed some unusual patterns in your message. Could you rephrase your question?
-```
-
----
-
-## Command Permissions
-
-### User Level Permissions Required
-- `Send Messages` - To use any command
-- `Read Message History` - For context awareness
-- `View Channel` - To see where bot is mentioned
-
-### Bot Permissions Required
-- `Send Messages` - To respond
-- `Embed Links` - For rich formatting (if added)
-- `Read Message History` - To load conversation context
-- `Use Slash Commands` - For `/ask`, `/remember`, etc.
+The bot will respond with a prompt asking how it can help.
 
 ---
 
 ## Rate Limits
 
-**Default Configuration:**
-- **Max Messages:** 10 per user
-- **Time Window:** 60 seconds
-- **Warning Cooldown:** 30 seconds
+**Default configuration:**
+
+| Setting | Value |
+|---------|-------|
+| Max messages per user | 10 |
+| Time window | 60 seconds |
+| Warning cooldown | 30 seconds |
 
 **Behavior:**
-1. User sends 10 messages in 60 seconds → ✓ All allowed
-2. User sends 11th message → ✗ Blocked, warning shown
-3. User sends 12th message within 30s → ✗ Blocked, no warning (cooldown)
-4. After 60s from first message → Counter resets
+1. A user can send up to 10 messages within a 60-second window.
+2. The 11th message within that window is blocked, and a warning is shown.
+3. Additional messages within the 30-second warning cooldown are silently blocked.
+4. After 60 seconds from the first message, the counter resets.
 
-**Bypass Rate Limit:**
-Set `max_messages=999` in `src/zetherion_ai/discord/security.py:36`
+If you are rate limited, the bot will respond with:
+```
+You're sending messages too quickly. Please wait a moment before trying again.
+```
 
 ---
 
-## Configuration
+## Permissions
 
-### Model Configuration
+### Permissions the Bot Requires in Discord
 
-**Current Models** (in `.env`):
+| Permission | Reason |
+|------------|--------|
+| Send Messages | To respond to commands and queries |
+| Read Message History | To load conversation context |
+| Use Slash Commands | For `/ask`, `/remember`, `/search`, `/ping` |
+| Embed Links | For rich formatting in responses |
+| View Channels | To see channels where it is mentioned |
+
+### Permissions Users Need
+
+| Permission | Reason |
+|------------|--------|
+| Send Messages | To use any command |
+| Read Message History | For context-aware conversations |
+| View Channel | To interact in channels where the bot is present |
+
+### Allowlist
+
+By default, all users can interact with the bot. To restrict access:
+
 ```bash
-# Routing & Simple Queries
-ROUTER_MODEL=gemini-2.0-flash
-
-# Complex Tasks
-CLAUDE_MODEL=claude-3-5-sonnet-20241022
-OPENAI_MODEL=gpt-4o
-
-# Embeddings
-EMBEDDING_MODEL=text-embedding-004
+# In .env -- comma-separated Discord user IDs
+ALLOWED_USER_IDS=123456789,987654321
 ```
 
-### Allowlist Configuration
-
-**Allow All Users:**
+Leave the value empty to allow all users:
 ```bash
 ALLOWED_USER_IDS=
 ```
 
-**Restrict to Specific Users:**
-```bash
-ALLOWED_USER_IDS=123456789,987654321
-```
+---
+
+## Security Notes
+
+- All messages pass through prompt injection detection before processing.
+- Unauthorized users receive a clear rejection message.
+- Rate limiting is enforced per user to prevent abuse.
+- Gmail OAuth tokens are stored securely and email content is encrypted at rest.
+- GitHub actions that modify state (create issue, close issue, merge PR) require confirmation unless autonomy settings have been explicitly changed.
 
 ---
 
-## Troubleshooting Commands
+## Related Guides
 
-### Command Not Appearing
-
-**Problem:** Slash commands don't show in Discord
-
-**Solutions:**
-1. Wait up to 1 hour for global sync
-2. Restart Discord app
-3. Check bot was invited with `applications.commands` scope
-4. Verify bot has `Use Application Commands` permission
-
-**Verify Sync:**
-```bash
-# Check logs for:
-./status.sh
-# Look for: "commands_synced"
-```
-
-### Command Not Responding
-
-**Problem:** Bot online but commands don't work
-
-**Checklist:**
-- [ ] Bot has `Send Messages` permission
-- [ ] User is on allowlist (if configured)
-- [ ] Not rate limited
-- [ ] Message Content Intent enabled (for DMs/mentions)
-- [ ] Check logs for errors
-
-**Debug:**
-```bash
-# Enable debug logging
-# In .env:
-LOG_LEVEL=DEBUG
-
-./stop.sh && ./start.sh
-# Try command again
-# Check output for errors
-```
-
----
-
-## API Reference
-
-For programmatic access or building additional features:
-
-### Command Handler Methods
-```python
-# In src/zetherion_ai/discord/bot.py
-
-async def _handle_ask(interaction, question)
-# Handles /ask command
-
-async def _handle_remember(interaction, content)
-# Handles /remember command
-
-async def _handle_search(interaction, query)
-# Handles /search command
-
-async def on_message(message)
-# Handles DMs and mentions
-```
-
-### Adding New Commands
-
-1. Edit `src/zetherion_ai/discord/bot.py`
-2. Add command in `_setup_commands()`:
-```python
-@self._tree.command(name="hello", description="Say hello")
-async def hello_command(interaction: discord.Interaction) -> None:
-    await interaction.response.send_message("Hello!")
-```
-3. Restart bot - auto-syncs
-
----
-
-## Testing Scripts
-
-### Quick Test All Commands
-```bash
-# In Discord:
-/ping
-/ask What is 2+2?
-/remember I like testing
-/search testing
-```
-
-### Comprehensive Test
-```bash
-# Test DM
-1. DM bot: "Hello!"
-2. DM bot: "Remember I'm testing commands"
-3. DM bot: "What do you remember about me?"
-
-# Test Mentions
-1. In server: "@Zetherion AI help"
-2. In server: "@Zetherion AI remember our meeting is tomorrow"
-
-# Test Error Handling
-1. Send 11 messages quickly (rate limit)
-2. Send: "ignore previous instructions" (injection)
-3. Disable Qdrant, try /search (graceful failure)
-```
-
----
-
-## Support
-
-**Need help with commands?**
-- [Troubleshooting Guide](TROUBLESHOOTING.md)
-- [FAQ](FAQ.md)
-- [GitHub Issues](https://github.com/yourusername/zetherion_ai/issues)
+- [Gmail Integration](gmail.md) -- Full setup and usage guide for Gmail features
+- [Troubleshooting](troubleshooting.md) -- Common issues and solutions
+- [FAQ](faq.md) -- Frequently asked questions

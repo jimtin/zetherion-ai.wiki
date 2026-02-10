@@ -1,314 +1,178 @@
-# Frequently Asked Questions (FAQ)
+# Frequently Asked Questions
 
-## General Questions
+## General
 
 ### What is Zetherion AI?
-Zetherion AI is a secure, intelligent Discord bot with vector-based memory. It can remember conversations, answer questions, and assist with complex tasks using multiple AI models (Gemini, Claude, GPT-4).
 
-### Is Zetherion AI free to use?
-The bot itself is open source and free. However, you need API keys:
-- **Gemini API** - Free tier available (sufficient for personal use)
-- **Discord Bot** - Free
-- **Claude/GPT-4** - Optional, paid tiers only
+Zetherion AI is a secure, intelligent Discord bot that serves as a personal AI assistant. It features multi-provider LLM routing through its InferenceBroker, encrypted vector-based memory, and integrations with Gmail, GitHub, and calendar services. It runs entirely on your own infrastructure, giving you full control over your data.
 
-### Can I use Zetherion AI in production?
-Yes, but:
-- Set `ALLOWED_USER_IDS` to restrict access
-- Use proper API rate limits
-- Monitor costs for paid API usage
-- Consider enabling additional security features
+### Is it free?
 
-### Does Zetherion AI store my data?
-Yes, Zetherion AI stores:
-- **Conversation history** - In Qdrant vector database (local to your machine)
-- **Long-term memories** - Things you explicitly ask it to remember
-- **Nothing is sent to third parties** - All data stays on your infrastructure
+The bot itself is open source and free to use. The Gemini API has a generous free tier that is sufficient for personal use. Claude and GPT are optional providers for complex tasks and require paid API keys. Discord bot hosting is free.
 
-Data is stored locally in the `qdrant_storage/` directory.
+### Does it store my data?
+
+Yes, all data is stored locally on your machine. Qdrant is used for vector storage (conversation history, semantic memories), and PostgreSQL is used for structured data (user profiles, tasks, integrations). If encryption is enabled, all sensitive fields are encrypted with AES-256-GCM. Nothing is sent to third parties beyond the LLM API calls themselves.
+
+### Can multiple people use it?
+
+Yes. Set `ALLOWED_USER_IDS` in your `.env` file with a comma-separated list of Discord user IDs. Leave it empty to allow all users. Each user gets their own memory space and profile.
 
 ---
 
-## Setup Questions
+## Setup
 
 ### What hardware do I need?
-**Minimum:**
-- 4GB RAM
-- 2GB free disk space
-- macOS/Linux (Windows with WSL)
 
-**Recommended:**
-- 8GB+ RAM
-- 10GB free disk space
-- SSD storage
+Minimum requirements depend on your chosen backend:
 
-### Can I run this on Windows?
-Yes, but with modifications:
-1. Install Docker Desktop for Windows
-2. Use WSL2 (Windows Subsystem for Linux)
-3. Run commands in WSL2 terminal
-4. Scripts will need adjustment (or use Docker Compose instead)
+- **Gemini backend (cloud routing):** 8GB RAM, 4GB free disk space
+- **Ollama backend (local inference):** 12-16GB RAM, 10GB+ free disk space for model weights
 
-### Can I run this on a Raspberry Pi?
-Possibly, but not recommended:
-- Requires 64-bit OS
-- Minimum 4GB RAM model
-- Performance will be limited
-- Qdrant may struggle with large datasets
+See the [Getting Started guide](getting-started.md) for detailed hardware recommendations.
 
-### Do I need all three API keys?
-**Required:**
-- Discord Token
-- Gemini API Key
+### Can I run it on Windows?
 
-**Optional (but recommended):**
-- Anthropic (Claude) - For better quality on complex tasks
-- OpenAI (GPT-4) - Alternative to Claude
+Yes. Use `start.ps1` in PowerShell. Docker Desktop for Windows is required. WSL2 is not needed since the PowerShell script handles everything natively.
 
-Without Claude/GPT-4, all queries use Gemini Flash (still very capable).
+### Do I need all API keys?
+
+No. Only two keys are required:
+
+- **Discord Token** (required)
+- **Gemini API Key** (required)
+
+Claude (`ANTHROPIC_API_KEY`) and GPT (`OPENAI_API_KEY`) are optional. Without them, all queries are handled by Gemini, which is still very capable for most tasks.
+
+### Can I run it on a Raspberry Pi?
+
+It is possible with the Gemini backend, since all heavy inference is done in the cloud. However, it is not recommended for the Ollama backend due to memory and CPU constraints. A Raspberry Pi 4 with 8GB RAM can work for Gemini-only mode.
 
 ---
 
-## Usage Questions
+## Features
 
-### How do I talk to the bot?
-**In Discord:**
-- **DM the bot directly** - Just send a message
-- **Mention in server** - `@Zetherion AI your message here`
-- **Slash commands** - `/ask`, `/remember`, `/search`, `/ping`
+### What LLM models does it use?
 
-### What's the difference between `/ask` and mentioning?
-None functionally - both do the same thing. Use whatever is more convenient:
-- `/ask` - More explicit, good for servers
-- Mentioning - More natural, like talking to a person
+Zetherion AI uses multiple models, each selected for its strengths:
 
-### Can it remember previous conversations?
-Yes! Zetherion AI automatically:
-- Remembers recent conversation context (last 20 messages)
-- Searches relevant past conversations using vector similarity
-- Recalls explicitly stored memories
+| Model | Role |
+|---|---|
+| Gemini 2.5 Flash | Routing, simple queries, embeddings |
+| Claude Sonnet 4.5 | Complex reasoning, code analysis, creative tasks |
+| GPT-5.2 | Alternative for complex tasks |
+| Llama 3.2 1B | Local router (Ollama backend) |
+| Llama 3.1 8B | Local generation (Ollama backend) |
 
-### How do I make it remember something specific?
+Embeddings use Gemini text-embedding-004 (768 dimensions).
+
+### How does routing work?
+
+The InferenceBroker classifies each query by complexity and routes it to the optimal provider:
+
+1. User sends a message.
+2. The router (Gemini 2.5 Flash or Llama 3.2 1B) analyzes intent and complexity.
+3. Simple queries (greetings, factual questions) are handled by the router model directly.
+4. Complex queries (code generation, analysis, multi-step reasoning) are routed to Claude Sonnet 4.5 or GPT-5.2.
+
+This approach keeps costs low while ensuring quality for tasks that need it.
+
+### Can it read my email?
+
+Yes, with Gmail integration via OAuth. The progressive trust system ensures the bot only accesses your email with explicit authorization. You can connect your account, search emails, and get summaries. See the Gmail integration documentation for setup details.
+
+### Can it manage GitHub?
+
+Yes. With a GitHub personal access token, Zetherion AI can manage issues, pull requests, workflows, and labels. Autonomy levels are configurable so you control how much the bot can do independently.
+
+### Does it learn about me?
+
+Yes. The profile system tracks information across 8 categories with confidence scoring. You have full privacy controls over what is stored, and you can review, edit, or delete profile information at any time.
+
+### Can I use different models?
+
+Yes. Configure models in your `.env` file:
+
 ```
-# Any of these work:
-/remember I prefer dark mode
-"Remember that I'm a Python developer"
-"Note: My birthday is March 15"
+CLAUDE_MODEL=claude-sonnet-4-5-20250514
+OPENAI_MODEL=gpt-5.2
+ROUTER_MODEL=gemini-2.5-flash
 ```
 
-### How do I search my memories?
-```
-/search preferences
-/search birthday
-/search python projects
-```
-
-Returns the 5 most relevant memories with similarity scores.
-
-### Can I delete memories?
-Not yet via commands, but you can:
-```bash
-# Delete all memories:
-./stop.sh
-rm -rf qdrant_storage/
-./start.sh
-```
-
-Future versions will add `/forget` command.
-
----
-
-## Technical Questions
-
-### What AI models does it use?
-
-**Routing & Simple Queries:**
-- Gemini 2.0 Flash (fast, cheap, handles 90% of queries)
-
-**Complex Tasks:**
-- Claude 3.5 Sonnet (default for code, analysis, creative tasks)
-- GPT-4 (alternative, configure via OPENAI_API_KEY)
-
-**Embeddings:**
-- Gemini text-embedding-004 (768 dimensions)
-
-### How does the routing work?
-1. User sends message
-2. Gemini Flash analyzes intent + complexity
-3. If simple (greeting, factual question) → Gemini Flash responds
-4. If complex (code, analysis) → Routes to Claude/GPT-4
-
-Threshold: 70% confidence that task is complex
-
-### What is Qdrant?
-Qdrant is a vector database that stores:
-- Conversation history as semantic vectors
-- Long-term memories
-- Enables similarity search (find related past conversations)
-
-Think of it like a smart search engine for your conversations.
+See `src/zetherion_ai/config.py` for all available model options.
 
 ### How much does it cost to run?
 
-**Free Tier Usage (Gemini only):**
-- ~1000 messages/day on free tier
-- $0/month
+| Tier | Monthly Cost | Details |
+|---|---|---|
+| Free (Gemini only) | $0/month | Handles most personal use comfortably |
+| With Claude | ~$5-20/month | For personal use with complex task routing |
+| With GPT | ~$10-30/month | Alternative to Claude for complex tasks |
 
-**With Claude API (Recommended):**
-- ~$0.003 per message (simple)
-- ~$0.03 per complex task
-- ~$5-20/month for personal use
-
-**With GPT-4:**
-- ~$0.01 per message
-- ~$10-30/month for personal use
-
-### How do I reduce costs?
-1. Use Gemini-only (remove Claude/OpenAI keys)
-2. Increase routing threshold (fewer complex tasks)
-3. Reduce memory context limits
-4. Set `ALLOWED_USER_IDS` to restrict usage
-
-### Can I use different models?
-Yes! Edit `.env`:
-```bash
-# Use Claude Haiku (cheaper, faster):
-CLAUDE_MODEL=claude-3-haiku-20240307
-
-# Use GPT-3.5 instead of GPT-4:
-OPENAI_MODEL=gpt-3.5-turbo
-
-# Use different Gemini model:
-ROUTER_MODEL=gemini-1.5-flash
-```
-
-See `src/zetherion_ai/config.py` for all model options.
+You can reduce costs by using Gemini-only mode, adjusting routing thresholds, or reducing context window sizes.
 
 ---
 
-## Security Questions
+## Privacy and Security
 
-### Is it safe to put API keys in .env?
-Yes, if:
-- `.env` is in `.gitignore` (it is by default)
-- You don't commit it to GitHub
-- File permissions are restricted: `chmod 600 .env`
+### Is my data encrypted?
 
-**Never:**
-- Share `.env` file
-- Commit it to Git
-- Post it in Discord/forums
+Yes. Zetherion AI uses AES-256-GCM field-level encryption with PBKDF2 key derivation. Sensitive fields in both Qdrant and PostgreSQL are encrypted at rest. Enable encryption by setting the encryption key in your `.env` file.
 
-### Should I enable the user allowlist?
-**For personal use:** Not required, but recommended
-```bash
-ALLOWED_USER_IDS=your_discord_id
-```
+### Are API keys safe in the .env file?
 
-**For server use:** CRITICAL
-```bash
-ALLOWED_USER_IDS=id1,id2,id3
-```
+Yes, provided you follow basic precautions:
 
-Otherwise anyone in the server can use (and rack up API costs).
+- `.env` is included in `.gitignore` by default and will not be committed to Git.
+- Restrict file permissions: `chmod 600 .env`
+- Never share the `.env` file or post its contents anywhere.
 
-### What about prompt injection attacks?
-Zetherion AI has built-in protection:
-- 17 regex patterns detect injection attempts
-- Unicode obfuscation detection
-- Excessive role-play marker detection
-- Auto-rejects suspicious messages
+### What about prompt injection?
 
-See `src/zetherion_ai/discord/security.py` for details.
+Zetherion AI has built-in prompt injection detection that includes regex patterns for common injection techniques, Unicode obfuscation detection, and role-play marker detection. Suspicious messages are automatically rejected before reaching the LLM.
 
-### Can someone hack my bot?
-**Attack vectors:**
-1. **Stolen Discord Token** - Keep token secret, rotate if exposed
-2. **API Key Theft** - Protect `.env` file
-3. **Prompt Injection** - Built-in protection, but not 100%
-4. **Rate Limiting Abuse** - Set user allowlist + rate limits
+### Can I delete all my data?
 
-**Best Practices:**
-- Use `ALLOWED_USER_IDS` for production
-- Monitor API usage dashboards
-- Enable Discord 2FA
-- Rotate tokens periodically
+Yes. Send `@Zetherion AI delete all my data` in Discord. The bot will ask for confirmation before permanently removing all your stored memories, profile data, and conversation history.
 
----
+### Can I export my data?
 
-## Development Questions
-
-### Can I contribute to Zetherion AI?
-Yes! Contributions welcome:
-1. Fork the repo
-2. Create feature branch
-3. Make changes + add tests
-4. Submit PR with description
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
-
-### How do I run tests?
-```bash
-# Install dev dependencies:
-pip install -r requirements-dev.txt
-
-# Run all tests:
-pytest tests/ -v
-
-# With coverage:
-pytest tests/ --cov=src/zetherion_ai --cov-report=html
-
-# Open coverage report:
-open htmlcov/index.html
-```
-
-### How do I add a new slash command?
-1. Edit `src/zetherion_ai/discord/bot.py`
-2. Add command in `_setup_commands()` method
-3. Create handler method (e.g., `_handle_my_command`)
-4. Restart bot - commands sync automatically
-
-Example:
-```python
-@self._tree.command(name="hello", description="Say hello")
-async def hello_command(interaction: discord.Interaction) -> None:
-    await interaction.response.send_message("Hello!")
-```
-
-### How do I change the system prompt?
-Edit `src/zetherion_ai/agent/prompts.py`:
-- `CLAUDE_SYSTEM_PROMPT` - Instructions for Claude
-- `OPENAI_SYSTEM_PROMPT` - Instructions for GPT-4
-
-Restart bot after changes.
-
-### Can I use a different vector database?
-Technically yes, but requires code changes:
-- Current: Qdrant (recommended, fast, easy)
-- Alternatives: Pinecone, Weaviate, Milvus
-
-You'd need to implement the same interface in `src/zetherion_ai/memory/`.
+Yes. Send `@Zetherion AI export my data` in Discord. The bot will compile and send you a complete export of all your stored data, supporting GDPR compliance requirements.
 
 ---
 
 ## Troubleshooting
 
-### Bot is not responding
-See [TROUBLESHOOTING.md](TROUBLESHOOTING.md#bot-not-responding-in-server)
+### The bot is not responding
 
-### Getting API errors
-See [TROUBLESHOOTING.md](TROUBLESHOOTING.md#api-key-issues)
+Common causes include:
 
-### Qdrant connection issues
-See [TROUBLESHOOTING.md](TROUBLESHOOTING.md#qdrant-connection-issues)
+- Message Content Intent not enabled in the Discord Developer Portal.
+- User not on the allowlist (check `ALLOWED_USER_IDS`).
+- Bot missing permissions (Send Messages, Read Messages, Embed Links).
+- Rate limits exceeded (default is 10 messages per 60 seconds).
 
-### Performance problems
-See [TROUBLESHOOTING.md](TROUBLESHOOTING.md#performance-issues)
+See the [Troubleshooting guide](troubleshooting.md) for step-by-step solutions.
+
+### Slash commands are not appearing
+
+Slash commands can take up to 1 hour to sync globally. Try restarting Discord, or reinvite the bot with the `applications.commands` scope. See [Troubleshooting - Slash Commands](troubleshooting.md#slash-commands-not-appearing) for details.
+
+### API costs are too high
+
+To reduce costs:
+
+1. Use Gemini-only mode (remove Claude/OpenAI API keys).
+2. Set budget limits in your API provider dashboards.
+3. Reduce the context window size (`CONTEXT_WINDOW_SIZE` in `.env`).
+4. Restrict usage with `ALLOWED_USER_IDS`.
+
+For detailed troubleshooting, see the [Troubleshooting guide](troubleshooting.md).
 
 ---
 
 ## Still Have Questions?
 
-1. Check [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
-2. Search [GitHub Issues](https://github.com/youruser/zetherion_ai/issues)
-3. Ask in [GitHub Discussions](https://github.com/youruser/zetherion_ai/discussions)
-4. Create new issue with `[Question]` tag
+1. Check the [Troubleshooting guide](troubleshooting.md).
+2. Search [GitHub Issues](https://github.com/JamesHinton/zetherion-ai/issues).
+3. Create a new issue with the `[Question]` tag.
