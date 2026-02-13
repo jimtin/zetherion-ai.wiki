@@ -492,7 +492,7 @@ async def test_with_multiple_mocks(mock_qdrant, mock_genai):
 ### Coverage Best Practices
 
 1. **Aim for 85%+ coverage** on new modules
-2. **Maintain overall 85%+ coverage** across the project
+2. **Maintain overall >=90% coverage** across the project (enforced gate)
 3. **Focus on critical paths** (security, core logic)
 4. **Avoid over-testing** trivial code (getters, simple properties)
 5. **Test edge cases** (empty inputs, None values, errors)

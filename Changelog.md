@@ -5,10 +5,14 @@ All notable changes to SecureClaw will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+> Historical note: coverage percentages and test counts below are point-in-time
+> snapshots from the phase when they were recorded. Current repository policy
+> is a coverage gate of `>=90%`.
+
 ## [Unreleased]
 
 ### Added
-- Comprehensive test suite with 87.58% overall coverage
+- Comprehensive test suite (historical snapshot: 87.58% overall coverage)
 - Router factory with pluggable backend architecture (Gemini/Ollama)
 - Discord bot commands: `/channels`, `/remember`, `/summarize`
 - File-based logging with rotation support
@@ -98,14 +102,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `_send_long_message` helper tests (4 tests)
 - **Result**: 11 new tests, 89.92% coverage (exceeded 85% target)
 
-### Final Test Statistics
+### Final Test Statistics (Historical Snapshot)
 
 | Category | Count | Status |
 |----------|-------|--------|
 | **Unit Tests** | 255 | ✅ All passing |
 | **Integration Tests** | 14 | ✅ All passing |
 | **Discord E2E Tests** | 4 | ✅ 4 passing, 1 skipped |
-| **Overall Coverage** | 87.58% | ✅ Target exceeded |
+| **Overall Coverage** | 87.58% (snapshot) | ✅ Target exceeded at that time |
 
 ### Module Coverage Breakdown
 

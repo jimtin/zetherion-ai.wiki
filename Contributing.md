@@ -142,7 +142,7 @@ Thank you for your interest in contributing to SecureClaw! This document provide
 ### Test Coverage Standards
 
 - New features must include tests
-- Maintain or improve overall coverage (currently 87.58%)
+- Maintain or improve overall coverage (gate is `>=90%`)
 - Aim for 85%+ coverage on new modules
 
 ### Writing Tests
@@ -291,7 +291,7 @@ BREAKING CHANGE: RouterBackend.classify() is now async
 Migration: Add 'await' to all classify() calls"
 
 # Multi-line with body
-git commit -m "test: improve Discord bot coverage to 89.92%
+git commit -m "test: improve Discord bot coverage while keeping gate >=90%
 
 - Add /channels command tests (6 tests)
 - Add message splitting edge cases (4 tests)
