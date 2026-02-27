@@ -1,620 +1,148 @@
-# Security Overview
+# Security Model
 
-This document describes how Zetherion AI is secured across the full development lifecycle: how we protect credentials, validate input, scan for vulnerabilities, test, and deploy.
+## Overview
 
----
+Zetherion uses layered security controls across container runtime, network
+boundaries, authentication, content security, encrypted persistence, and action
+policy gates.
 
-## Table of Contents
+This document reflects the current shipped topology:
 
-1. [Secret Management](#1-secret-management)
-2. [Secret Scanning (Pre-Commit)](#2-secret-scanning-pre-commit)
-3. [Input Validation & Prompt Injection Defence](#3-input-validation--prompt-injection-defence)
-4. [Access Control](#4-access-control)
-5. [Static Analysis & Code Quality](#5-static-analysis--code-quality)
-6. [Dependency Management](#6-dependency-management)
-7. [Container Security](#7-container-security)
-8. [CI/CD Pipeline Security](#8-cicd-pipeline-security)
-9. [Testing Strategy](#9-testing-strategy)
-10. [Logging & Monitoring](#10-logging--monitoring)
-11. [Network Security](#11-network-security)
-12. [Gap Analysis & Recommendations](#12-gap-analysis--recommendations)
+- internal Skills API (`:8080`)
+- public API (`:8443`) with tenant auth
+- blue/green API and skills deployment behind Traefik
 
 ---
 
-## 1. Secret Management
-
-All credentials are loaded from environment variables via a `.env` file and never hardcoded in source.
-
-| Control | Implementation | File |
-|---------|---------------|------|
-| Typed secrets | `pydantic.SecretStr` prevents accidental logging/serialisation of tokens | `src/zetherion_ai/config.py` |
-| `.env` excluded from Git | `.gitignore` blocks `.env`, `data/`, `ollama_models/` | `.gitignore` |
-| Example file provided | `.env.example` documents every variable without real values | `.env.example` |
-| Minimal exposure | `SecretStr.get_secret_value()` called only at point-of-use (API client init) | Agent & router modules |
-| Startup masking | `start.sh` prints only the first 20 characters of tokens in its config summary | `start.sh` |
-
-### How Secrets Flow
-
-```
-.env  -->  pydantic-settings (SecretStr)  -->  get_secret_value() at API call site
-            ^                                         |
-            |  Never logged, never serialised         v
-            +--- structlog sees SecretStr repr: '**********'
-```
-
----
-
-## 2. Secret Scanning (Pre-Commit)
-
-Gitleaks runs on every `git commit` to prevent credentials from entering version control.
-
-**Configuration**: `.gitleaks.toml`
-
-### What It Detects
-
-| Rule | Pattern | Example |
-|------|---------|---------|
-| Discord bot tokens | `[MN][A-Za-z\d]{23}\.[\w-]{6}\.[\w-]{27}` | `MTk...` |
-| Discord webhooks | `discord(app)?\.com/api/webhooks/\d+/[\w-]+` | Webhook URLs |
-| Google/Gemini API keys | `AIza[0-9A-Za-z\\-_]{35}` | `AIzaSy...` |
-| Anthropic API keys | `sk-ant-api03-[A-Za-z0-9_-]{95,100}` | `sk-ant-api03-...` |
-| OpenAI API keys | `sk-[a-zA-Z0-9]{48}` | `sk-...` |
-| GitHub PATs | `ghp_[A-Za-z0-9_]{36}` | `ghp_...` |
-| AWS access keys | `AKIA[0-9A-Z]{16}` | `AKIA...` |
-| Slack tokens | `xox[baprs]-[A-Za-z0-9-]+` | `xoxb-...` |
-| Private keys | `BEGIN.*PRIVATE KEY` | PEM/SSH/PGP keys |
-| JWT tokens | `eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+` | `eyJhbG...` |
-| Passwords in URLs | `://[^/\s]+:[^/\s]+@` | `postgres://user:pass@host` |
-| High-entropy strings | Shannon entropy > 4.5 | Random-looking hex/base64 |
-
-### False Positive Filtering
-
-The allowlist avoids blocking legitimate code:
-
-- **Paths**: `.env.example`, `README.md`, `docs/`, test fixtures
-- **Patterns**: `test-*-key`, `.get_secret_value()` calls, hash patterns
-- **Gitignored files**: `.env`, `data/`, `ollama_models/` are excluded automatically
-
----
-
-## 3. Input Validation & Prompt Injection Defence
-
-**File**: `src/zetherion_ai/discord/security.py`
-
-Every user message is checked before being forwarded to LLM backends.
-
-### Detection Techniques
-
-1. **17 regex patterns** covering prompt injection variations:
-   - "ignore previous/prior instructions" (with spacing/punctuation tolerance)
-   - "disregard/forget/override your rules"
-   - "you are now a..." role reassignment
-   - "act as if / pretend to be"
-   - "new instructions:" injection headers
-   - "system prompt/message:" attempts
-   - "jailbreak", "DAN mode", "developer mode" keywords
-   - "disable/bypass filters/safety/restrictions"
-   - All patterns are case-insensitive
-
-2. **Roleplay marker heuristic**: Flags messages with > 5 brackets or `(system` markers, which indicate structured injection attempts.
-
-3. **Unicode obfuscation detection**: Compares NFKC-normalised text to original. A length difference > 10% indicates homoglyph substitution (e.g. Cyrillic "а" replacing Latin "a" to bypass keyword filters).
-
-### Defence Behaviour
-
-- Flagged messages are logged with `potential_prompt_injection_detected` and the matched pattern.
-- The message is rejected before reaching any LLM.
-- Graceful degradation: if the Unicode check fails, it is skipped rather than crashing.
-
----
-
-## 4. Access Control
-
-### User Allowlist
-
-| Mode | Behaviour |
-|------|-----------|
-| `ALLOWED_USER_IDS` set | Only listed Discord user IDs can interact with the bot |
-| `ALLOWED_USER_IDS` empty | All users permitted (logs a warning at startup) |
-
-Users can be added/removed at runtime via `UserAllowlist.add()` / `.remove()`. All changes are logged.
-
-### Rate Limiting
-
-| Parameter | Default |
-|-----------|---------|
-| Max messages per window | 10 |
-| Window duration | 60 seconds |
-| Warning cooldown | 30 seconds |
-
-Per-user tracking with automatic timestamp cleanup. Exceeding the limit returns a user-facing warning (throttled to one warning per cooldown period).
-
----
-
-## 5. Static Analysis & Code Quality
-
-### Tools That Run on Every Commit (Pre-Commit Hooks)
-
-| Tool | Version | What It Checks |
-|------|---------|---------------|
-| **Ruff** linter | v0.2.2 | PEP 8, unused imports, complexity, bugbear, simplify (rule sets: E, F, I, N, W, UP, B, C4, SIM) |
-| **Ruff** formatter | v0.2.2 | Consistent formatting, 100-char line length |
-| **mypy** | v1.8.0 | Full strict type checking (`strict = true`) on `src/zetherion_ai` |
-| **Bandit** | 1.7.7 | Common Python security issues (SQL injection, hardcoded passwords, exec calls) |
-| **Hadolint** | v2.12.0 | Dockerfile best practices |
-| **pre-commit-hooks** | v4.5.0 | Large files (>1MB), merge conflicts, YAML/TOML/JSON syntax, trailing whitespace, private key detection |
-
-### CodeQL (GitHub Advanced Security)
-
-- **File**: `.github/workflows/codeql.yml`
-- **Schedule**: Every Tuesday + on push/PR to `main`
-- **Language**: Python semantic analysis
-- Detects injection flaws, insecure deserialization, crypto weaknesses, etc.
-
----
-
-## 6. Dependency Management
+## Container and Runtime Hardening
 
 | Control | Implementation |
-|---------|---------------|
-| **Pinned versions** | `requirements.txt` pins every dependency to exact versions (e.g. `discord.py==2.4.0`) |
-| **Dependabot** | `.github/dependabot.yml` checks pip (weekly), Docker images (weekly), GitHub Actions (monthly) |
-| **Separated environments** | `requirements.txt` (production) vs `requirements-dev.txt` (dev tools) |
-| **No cache in image** | `pip install --no-cache-dir` prevents stale packages in containers |
-| **Multi-version testing** | CI runs tests on Python 3.12 and 3.13 |
+|---|---|
+| Non-root execution | Distroless/non-root runtime for bot/skills/api images |
+| Read-only root FS | `read_only: true` with `tmpfs` write mounts where needed |
+| Privilege escalation guard | `no-new-privileges:true` |
+| Resource limits | CPU/memory limits in compose |
+| Restart behavior | `restart: unless-stopped` |
 
 ---
 
-## 7. Container Security
+## Network Security
 
-### Dockerfile (`Dockerfile`)
+| Boundary | Current behavior |
+|---|---|
+| Internal service network | Docker bridge network for service-to-service traffic |
+| Public exposure | Public API reachable through routed API service path; tunnel optional via cloudflared |
+| Host-exposed ports | Qdrant (`6333`) and Ollama generation (`11434`) by default in compose |
+| Internal-only services | Skills/API backends, Traefik internal entrypoints, updater sidecar, postgres, ollama-router |
 
-| Control | Detail |
-|---------|--------|
-| **Minimal base image** | `python:3.12-slim` (Debian-based, minimal attack surface) |
-| **No package cache** | `rm -rf /var/lib/apt/lists/*` after install |
-| **Pip cache disabled** | `--no-cache-dir` flag |
-| **Explicit COPY** | Only `requirements.txt` and `src/` are copied (no `.env`, `.git`, etc.) |
-| **Dedicated directories** | `mkdir -p /app/data /app/logs` with known paths |
-
-### Docker Compose (`docker-compose.yml`)
-
-| Control | Detail |
-|---------|--------|
-| **Health checks** | All services (Qdrant, Ollama) have TCP health checks with intervals, timeouts, retries, and start periods |
-| **Restart policy** | `unless-stopped` for resilience |
-| **Service dependency** | Bot waits for `qdrant: service_healthy` before starting |
-| **Network isolation** | All services on a dedicated `zetherion_ai-net` bridge network |
-| **Named volumes** | `qdrant_storage`, `ollama_models` for persistent data |
-| **No privileged mode** | Containers run without elevated privileges |
+Important: Zetherion now includes an inbound public API surface (`/api/v1`).
+The older “Discord-only inbound” assumption is no longer valid.
 
 ---
 
-## 8. CI/CD Pipeline Security
+## Authentication and Authorization
 
-**File**: `.github/workflows/ci.yml`
+### Discord Runtime
 
-### Pipeline Architecture (6 Jobs + Summary)
+- allowlist and RBAC-backed user validation
+- command-level admin restrictions for sensitive operations
 
-```
-Push/PR to main or develop
-          |
-          v
-   +------+------+-------+
-   |      |      |       |
-  Lint  Types  Security  Docker Build
-   |      |      |       |
-   +------+------+       |
-          |               |
-          v               |
-     Unit Tests           |
-    (Py 3.12, 3.13)      |
-          |               |
-          +-------+-------+
-                  |
-                  v
-          Integration Tests
-         (E2E with Docker)
-                  |
-                  v
-            CI Summary
-       (aggregates results)
-```
+### Internal Skills API
 
-### Job Details
+- `X-API-Secret` on most routes
+- callback exemptions: `/oauth/{provider}/callback`, `/gmail/callback`
+- health exemption: `/health`
 
-| Job | Duration | What It Does |
-|-----|----------|-------------|
-| **Lint** | ~5s | `ruff check` + `ruff format --check` on `src/` and `tests/` |
-| **Type Check** | ~10s | `mypy src/zetherion_ai` in strict mode |
-| **Security** | ~10s | `bandit -r src/` for Python security issues |
-| **Test** | ~60s | Unit tests on Python 3.12 + 3.13 matrix, coverage to Codecov |
-| **Docker Build** | ~30s | Buildx with GHA caching, validates `docker compose config` |
-| **Integration** | ~2-3min | Full E2E with Docker Compose, uploads logs on failure, auto-cleanup |
-| **Summary** | ~5s | Markdown table in PR, fails if any check failed |
+### Public API
 
-### Security-Specific CI Controls
-
-- **Secrets via GitHub Actions secrets**: `DISCORD_TOKEN`, `GEMINI_API_KEY`, etc. are injected at runtime, never stored in code.
-- **Conditional integration tests**: Skip with `[skip integration]` in commit message.
-- **Artifact retention**: Coverage reports (30 days), failure logs (7 days).
-- **Container cleanup**: `docker compose down -v` runs in `if: always()` block.
+- `X-API-Key` for tenant control-plane endpoints
+- Bearer session tokens (`zt_sess_...`) for chat endpoints
+- tenant-session ownership checks enforced on every chat call
+- per-tenant rate limiting in middleware
 
 ---
 
-## 9. Testing Strategy
+## Encryption and Secrets
 
-### Three-Tier Testing Approach
+### Data Encryption
 
-| Tier | When | Duration | What |
-|------|------|----------|------|
-| **Pre-commit** | On `git commit` | ~5-10s | Linting, formatting, secret scanning, Bandit, Hadolint |
-| **Pre-push** | On `git push` | ~30-60s | Ruff, mypy, full pytest suite with coverage |
-| **CI/CD** | On push/PR | ~5-10min | All of the above + Docker build + integration tests + CodeQL |
+- AES-256-GCM field encryption for sensitive stored values
+- key material derived from `ENCRYPTION_PASSPHRASE` + persistent salt
+- strict decrypt behavior controlled by `ENCRYPTION_STRICT`
 
-### Test Coverage
+### Secrets Handling
 
-**Coverage policy:** repository gate is `>=90%` (`--cov-fail-under=90`) with unit, integration, and Discord E2E coverage.
-
-Historical note: module percentages in the table below were captured during the
-Phase 1/2 hardening window and are retained for change history context.
-
-| Module | Coverage | Tests | What's Tested |
-|--------|----------|-------|--------------|
-| **Router Factory** | 100% | 12 | Async/sync factory functions, health checks, Ollama→Gemini fallback, error handling, backend selection validation |
-| **Config** | 96.88% | 49 | Settings validation, SecretStr handling, field validators, environment variable isolation, comma-separated parsing |
-| **Security** | 94.12% | 37 | Rate limiter (under/over limit, per-user isolation), user allowlist (empty/configured, add/remove), 24+ prompt injection patterns, Unicode obfuscation, false positive prevention |
-| **Agent Core** | 94.76% | 41 | Agent initialisation, context building, retry logic with exponential backoff, dual-generator responses, memory operations |
-| **Discord Bot** | 89.92% | 30 | Command handling (/ask, /remember, /search, /channels), authorization, rate limiting, message splitting (2000 char limit), DM vs mention handling, agent not ready edge cases |
-| **Qdrant Memory** | 88.73% | 7 | Vector DB operations (store, search, delete), async client usage, collection management |
-| **Router (Gemini)** | 83.19% | 21 | Gemini routing, JSON parsing, classification, simple response generation, error handling |
-| **Router (Ollama)** | 98.00% | 26 | Ollama routing, model selection, health checks, fallback behaviour, timeout handling |
-| **Embeddings** | 100% | 5 | Embedding generation, batch processing, parallel operations |
-| **Integration Tests** | N/A | 14 | Full stack: Docker services healthy (Qdrant + Ollama), collections exist, message flow through both Gemini and Ollama backends, memory persistence, conversation context |
-| **Discord E2E Tests** | N/A | 4 | Real Discord API: bot responses, complex queries, memory recall validation (LLM-based), mention handling |
-
-### Recent Test Improvements (Phase 1 & 2)
-
-**Phase 1: Fixed All Test Failures**
-- Fixed 10 config tests with environment variable isolation using `monkeypatch.delenv()`
-- Fixed 13 agent core tests with improved mocking and assertions
-- Fixed 3 security tests with enhanced prompt injection pattern detection
-- Fixed 14 Docker integration tests with proper `.env` loading and container cleanup
-- Added `pythonpath = ["src"]` to pytest configuration for proper module imports
-
-**Phase 2: Coverage hardening**
-- **Router Factory**: 26% → 100% (added 12 comprehensive tests for factory pattern, health checks, fallback logic)
-- **Discord Bot**: 68.55% → 89.92% (added 11 edge case tests for /channels command, message splitting, agent readiness)
-- **Overall**: substantial increase with strict gating now enforced at `>=90%`
-
-The suite now spans unit, integration, Docker E2E, and Discord E2E coverage with strict async support.
-
-### Integration Test Parametrisation
-
-Tests run against **both** router backends automatically:
-
-```python
-@pytest.fixture(scope="module", params=["gemini", "ollama"])
-def router_backend(request, docker_env):
-    ...
-```
-
-This produces 14 tests (7 scenarios x 2 backends) with no code duplication.
-
-### Coverage
-
-- Branch coverage enabled
-- HTML + XML reports generated
-- Uploaded to Codecov on Python 3.12 runs
-- Exclusions: `pragma: no cover`, `__repr__`, `TYPE_CHECKING`, abstract methods
+- runtime secret resolution supports encrypted-at-rest secret storage
+- secrets API exposes metadata only (`GET /secrets`)
+- secret values are never returned once stored
 
 ---
 
-## 10. Logging & Monitoring
+## Content Security Gate
 
-**File**: `src/zetherion_ai/logging.py`
+Incoming content passes through a security pipeline combining:
 
-| Control | Detail |
-|---------|--------|
-| **Structured logging** | `structlog` with JSON output (production) or coloured console (development) |
-| **Log rotation** | `RotatingFileHandler`: 10MB max, 5 backups |
-| **No credential leakage** | `SecretStr` objects log as `'**********'`, never the actual value |
-| **Security events logged** | Prompt injection attempts, allowlist changes, rate limit triggers |
-| **Third-party noise suppression** | Discord and httpx loggers set to WARNING |
+- heuristic/regex prompt-injection checks
+- optional tier-2 AI analysis (`SECURITY_TIER2_ENABLED`)
+- threshold-based block/flag behavior
 
----
+Primary knobs:
 
-## 11. Network Security
-
-| Control | Detail |
-|---------|--------|
-| **Docker bridge network** | All services communicate on `zetherion_ai-net`, isolated from host network by default |
-| **No exposed ports in production** | Only Qdrant (6333) and Ollama (11434) expose ports (for dev/test); the bot container exposes none |
-| **TLS for external APIs** | All API clients (Anthropic, OpenAI, Gemini) use HTTPS by default via `httpx` |
-| **No inbound web server** | The bot connects outbound to Discord's gateway; it does not listen on any HTTP port |
+- `SECURITY_BLOCK_THRESHOLD`
+- `SECURITY_FLAG_THRESHOLD`
+- `SECURITY_BYPASS_ENABLED` (testing only)
+- `SECURITY_NOTIFY_OWNER`
 
 ---
 
-## 12. Gap Analysis & Recommendations
+## Email/Work Router Security
 
-The following are automated security best practices that are **not yet implemented** in this project. They are ordered by impact and effort.
+When `WORK_ROUTER_ENABLED=true`:
 
-### HIGH IMPACT
-
-#### 12.1 Container Image Scanning
-
-**Gap**: Docker images are built but never scanned for OS-level vulnerabilities (outdated `libc`, OpenSSL, etc.).
-
-**Recommendation**: Add Trivy or Grype scanning to CI.
-
-```yaml
-# Example: Add to .github/workflows/ci.yml after docker-build
-- name: Run Trivy vulnerability scanner
-  uses: aquasecurity/trivy-action@master
-  with:
-    image-ref: zetherion_ai:test
-    format: 'sarif'
-    output: 'trivy-results.sarif'
-    severity: 'CRITICAL,HIGH'
-
-- name: Upload Trivy scan results
-  uses: github/codeql-action/upload-sarif@v3
-  with:
-    sarif_file: 'trivy-results.sarif'
-```
-
-This integrates with GitHub's Security tab for a unified vulnerability view.
-
-**References**:
-- [Trivy GitHub Action](https://github.com/aquasecurity/trivy-action)
-- [OWASP Docker Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html)
+- inbound routing passes through mandatory security gate unless disabled
+- route policy can downgrade actions (`auto` -> `ask`/`draft`/`review`)
+- dependencies failing can force queueing/fail-closed behavior
+- optional local-extraction requirement controlled by `LOCAL_EXTRACTION_REQUIRED`
 
 ---
 
-#### 12.2 Pin Docker Base Images by Digest
+## Update Path Security
 
-**Gap**: `python:3.12-slim` and `qdrant/qdrant:latest` use mutable tags. A compromised or broken upstream push would silently affect builds.
+Updater sidecar is the only component intended to coordinate rollout/rollback.
+It uses a shared secret (`X-Updater-Secret`) and persisted updater state.
 
-**Recommendation**: Pin by SHA256 digest in `Dockerfile` and `docker-compose.yml`.
+Key controls:
 
-```dockerfile
-# Instead of:
-FROM python:3.12-slim
-# Use:
-FROM python:3.12-slim@sha256:<digest>
-```
-
-Update digests via Dependabot (already configured for Docker ecosystem).
-
-**References**:
-- [Docker Image Pinning Best Practices](https://docs.docker.com/develop/security-best-practices/)
-- [Chainguard Images](https://www.chainguard.dev/chainguard-images) (minimal, signed alternatives)
+- `UPDATER_SECRET` / `UPDATER_SECRET_PATH`
+- `AUTO_UPDATE_PAUSE_ON_FAILURE`
+- health-gated route flips through Traefik dynamic config
 
 ---
 
-#### 12.3 Software Bill of Materials (SBOM)
+## Logging and Audit
 
-**Gap**: No SBOM is generated for the container image or Python dependencies. This makes it harder to respond to new CVEs (e.g. "are we affected by CVE-XXXX in library Y?").
-
-**Recommendation**: Generate SBOM during Docker build and store as a build artifact.
-
-```yaml
-- name: Generate SBOM
-  uses: anchore/sbom-action@v0
-  with:
-    image: zetherion_ai:test
-    format: spdx-json
-    output-file: sbom.spdx.json
-
-- name: Upload SBOM
-  uses: actions/upload-artifact@v4
-  with:
-    name: sbom
-    path: sbom.spdx.json
-```
-
-**References**:
-- [NTIA SBOM Minimum Elements](https://www.ntia.gov/page/software-bill-of-materials)
-- [Anchore SBOM Action](https://github.com/anchore/sbom-action)
+- structured logging with rotation controls (`LOG_*` vars)
+- RBAC and settings changes written to audit records
+- security events (flagged/blocked inputs, auth failures) logged
+- sensitive values are treated as secrets and should not be logged in plaintext
 
 ---
 
-#### 12.4 Signed Commits & Branch Protection
+## Operational Checklist
 
-**Gap**: No enforcement of signed commits or branch protection rules on `main`.
-
-**Recommendation**:
-1. Enable **branch protection** on `main`: require PR reviews, status checks to pass, and linear history.
-2. Require **GPG or SSH signed commits** to prevent commit spoofing.
-3. Enable **CODEOWNERS** for critical paths (`src/zetherion_ai/discord/security.py`, `.github/workflows/`, `.gitleaks.toml`).
-
-```
-# .github/CODEOWNERS
-/.github/       @jameshinton
-/src/zetherion_ai/discord/security.py  @jameshinton
-/.gitleaks.toml @jameshinton
-```
-
-**References**:
-- [GitHub Branch Protection Rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-a-branch-protection-rule)
-- [Signing Commits](https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits)
+- Set a strong `ENCRYPTION_PASSPHRASE` and back up salt safely.
+- Set and rotate `SKILLS_API_SECRET`.
+- Set and rotate updater secret for sidecar paths.
+- Restrict Discord access with allowlist/RBAC.
+- Keep `SECURITY_BYPASS_ENABLED=false` outside tests.
+- Review public API credentials and tenant key lifecycle.
 
 ---
 
-### MEDIUM IMPACT
+## Related Docs
 
-#### 12.5 `pip-audit` for Known Vulnerability Scanning
-
-**Gap**: Dependencies are pinned but not checked against CVE databases. Dependabot covers this partially, but `pip-audit` gives faster feedback in CI.
-
-**Recommendation**: Add `pip-audit` as a CI step.
-
-```yaml
-- name: Audit Python dependencies
-  run: |
-    pip install pip-audit
-    pip-audit -r requirements.txt --strict
-```
-
-**References**:
-- [pip-audit](https://github.com/pypa/pip-audit)
-- [OSV (Open Source Vulnerabilities)](https://osv.dev/)
-
----
-
-#### 12.6 Read-Only Filesystem in Production Container
-
-**Gap**: The bot container's filesystem is writable. A compromised process could modify application code.
-
-**Recommendation**: Set `read_only: true` in `docker-compose.yml` and use `tmpfs` for writable directories.
-
-```yaml
-zetherion_ai:
-  read_only: true
-  tmpfs:
-    - /tmp
-  volumes:
-    - ./data:/app/data
-    - ./logs:/app/logs
-```
-
-**References**:
-- [Docker Compose read_only](https://docs.docker.com/reference/compose-file/services/#read_only)
-- [CIS Docker Benchmark 5.12](https://www.cisecurity.org/benchmark/docker)
-
----
-
-#### 12.7 Runtime Security Headers / Resource Limits
-
-**Gap**: No CPU/memory limits on containers. A runaway process (e.g. OOM from a large embedding batch) could starve other services.
-
-**Recommendation**: Set resource limits in `docker-compose.yml`.
-
-```yaml
-zetherion_ai:
-  deploy:
-    resources:
-      limits:
-        cpus: '2.0'
-        memory: 2G
-      reservations:
-        cpus: '0.5'
-        memory: 512M
-```
-
-**References**:
-- [Docker Compose Resource Constraints](https://docs.docker.com/reference/compose-file/deploy/#resources)
-
----
-
-#### 12.8 Non-Root User in Dockerfile
-
-**Gap**: The Dockerfile does not explicitly create or switch to a non-root user. While the default may not be root in all configurations, it is best to be explicit.
-
-**Recommendation**:
-
-```dockerfile
-RUN useradd --create-home --shell /bin/bash appuser
-USER appuser
-```
-
-**References**:
-- [Dockerfile USER best practice](https://docs.docker.com/develop/develop-images/dockerfile_best-practices/#user)
-- [CIS Docker Benchmark 4.1](https://www.cisecurity.org/benchmark/docker)
-
----
-
-#### 12.9 GitHub Actions Workflow Hardening
-
-**Gap**: Actions use major version tags (e.g. `actions/checkout@v4`) which are mutable. A supply chain attack on an action would affect all workflows.
-
-**Recommendation**: Pin actions by SHA.
-
-```yaml
-# Instead of:
-uses: actions/checkout@v4
-# Use:
-uses: actions/checkout@<full-sha>
-```
-
-Also add `permissions` blocks to limit GITHUB_TOKEN scope per job:
-
-```yaml
-jobs:
-  lint:
-    permissions:
-      contents: read
-```
-
-**References**:
-- [GitHub Actions Security Hardening](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions)
-- [StepSecurity Harden-Runner](https://github.com/step-security/harden-runner)
-
----
-
-### LOW IMPACT / NICE-TO-HAVE
-
-#### 12.10 Pre-Commit Hook Integrity Verification
-
-**Gap**: `pre-commit` hooks can be skipped with `--no-verify`. There is no enforcement that hooks actually ran.
-
-**Recommendation**: Add a CI step that runs `pre-commit run --all-files` to catch any commits that bypassed local hooks. This is effectively a safety net.
-
-```yaml
-- name: Run pre-commit checks
-  uses: pre-commit/action@v3.0.1
-```
-
-**References**:
-- [pre-commit CI action](https://github.com/pre-commit/action)
-
----
-
-#### 12.11 Security Policy & Vulnerability Reporting
-
-**Gap**: No `SECURITY.md` at the repository root (GitHub's standard location) for vulnerability reporting instructions.
-
-**Recommendation**: Add a root-level `SECURITY.md` with:
-- Supported versions
-- How to report vulnerabilities (email or GitHub Security Advisories)
-- Expected response timeline
-
-**References**:
-- [GitHub Security Policy](https://docs.github.com/en/code-security/getting-started/adding-a-security-policy-to-your-repository)
-
----
-
-#### 12.12 Automated License Compliance
-
-**Gap**: No automated check that all dependencies use compatible licenses (the project is MIT-licensed).
-
-**Recommendation**:
-
-```yaml
-- name: Check dependency licenses
-  run: |
-    pip install pip-licenses
-    pip-licenses --allow-only="MIT;BSD;Apache-2.0;ISC;PSF;Python-2.0" --fail-on-violation
-```
-
-**References**:
-- [pip-licenses](https://github.com/raimon49/pip-licenses)
-
----
-
-### Summary Matrix
-
-| # | Recommendation | Impact | Effort | Status |
-|---|---------------|--------|--------|--------|
-| 12.1 | Container image scanning (Trivy) | HIGH | Low | Not implemented |
-| 12.2 | Pin Docker images by digest | HIGH | Low | Not implemented |
-| 12.3 | SBOM generation | HIGH | Low | Not implemented |
-| 12.4 | Signed commits & branch protection | HIGH | Medium | Not implemented |
-| 12.5 | `pip-audit` in CI | MEDIUM | Low | Not implemented |
-| 12.6 | Read-only container filesystem | MEDIUM | Low | Not implemented |
-| 12.7 | Container resource limits | MEDIUM | Low | Not implemented |
-| 12.8 | Explicit non-root user in Dockerfile | MEDIUM | Low | Not implemented |
-| 12.9 | Pin GitHub Actions by SHA | MEDIUM | Medium | Not implemented |
-| 12.10 | Pre-commit in CI (safety net) | LOW | Low | Not implemented |
-| 12.11 | Security policy at repo root | LOW | Low | Not implemented |
-| 12.12 | Automated license compliance | LOW | Low | Not implemented |
+- [Architecture](architecture.md)
+- [Configuration](configuration.md)
+- [Docker & Services](docker.md)
+- [Skills API Reference](api-reference.md)
+- [Public API Reference](public-api-reference.md)

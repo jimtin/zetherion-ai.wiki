@@ -1,47 +1,64 @@
-# Auto-Update
+# Auto-Update Runbook
 
-## Overview
+## How Auto-Update Works
 
-Zetherion AI updates from GitHub Releases and performs blue/green hot swaps for:
+Auto-update watches GitHub Releases for `AUTO_UPDATE_REPO`.
 
-- `skills` (`zetherion-ai-skills-blue/green`)
-- `api` (`zetherion-ai-api-blue/green`)
+When a new tag is available:
 
-The bot remains single-active and reconnects gracefully.
+1. Updater sidecar fetches tags and checks out the release tag
+2. Builds the inactive blue/green containers from GitHub source
+3. Health-checks inactive services
+4. Switches Traefik routing to the new color
+5. Restarts bot process (graceful reconnect)
+6. Stops old color services
 
-## Rollout Sequence
+## Rollback and Pause Behavior
 
-1. Fetch tags and checkout target release tag
-2. Build inactive color from source
-3. Health-check inactive services
-4. Flip Traefik route file (`config/traefik/dynamic/updater-routes.yml`)
-5. Validate routed health
-6. Restart bot
-7. Stop old color
+If rollout fails at any stage:
 
-## Failure Policy
+- Sidecar attempts immediate rollback to previous git SHA
+- Traffic is switched back to last healthy color
+- Updates are paused (`423 Locked` on apply)
 
-On failed rollout:
+Paused state is stored in `/app/data/updater-state.json`.
 
-- Auto-rollback to previous SHA
-- Route back to last healthy color
-- Pause future auto-rollouts
+## How to Unpause Updates
 
-Use `/update/unpause` (or `resume updates`) to resume.
+Call updater sidecar:
 
-## Common Issues
+```bash
+curl -X POST http://zetherion-ai-updater:9090/update/unpause \
+  -H "X-Updater-Secret: <shared-secret>"
+```
 
-### 401/403 from updater
+Or use the skill intent:
 
-- Secret mismatch between skills and updater.
-- Use shared secret file via `UPDATER_SECRET_PATH`.
+- `resume updates`
+- `unpause updates`
 
-### 423 Locked
+## Known Limitation
 
-- Updater is paused after failed rollout.
-- Inspect `/status`, resolve root cause, then unpause.
+`skills` and `api` are hot-swapped with blue/green routing. The Discord bot remains single-active and uses graceful reconnect on rollout.
 
-### Update checks not finding releases
+## Troubleshooting
 
-- Verify `AUTO_UPDATE_REPO`
-- Configure `GITHUB_TOKEN` to avoid API rate limits
+### Auth mismatch (401/403)
+
+- Confirm `UPDATER_SECRET` matches sidecar secret, or leave it empty and use shared `UPDATER_SECRET_PATH`.
+- Verify both skills and updater containers mount `./data:/app/data`.
+
+### Rollouts paused (423)
+
+- Check sidecar status (`/status`) for `pause_reason`.
+- Fix underlying issue, then unpause with `/update/unpause`.
+
+### GitHub rate limit / check failures
+
+- Set `GITHUB_TOKEN` to reduce release API rate limits.
+- Confirm `AUTO_UPDATE_REPO` is valid (`owner/repo`).
+
+### Health check failures
+
+- Verify Traefik dynamic route file exists: `config/traefik/dynamic/updater-routes.yml`.
+- Check service health endpoints for both colors.
