@@ -33,6 +33,8 @@ cp .env.example .env
 | `ALLOWED_USER_IDS` | empty | Comma-separated Discord user IDs |
 | `ALLOW_ALL_USERS` | `false` | Allow all users when allowlist is empty |
 | `OWNER_USER_ID` | unset | Bootstrap owner RBAC user |
+| `ALLOWLIST_STRICT_STARTUP` | `false` | Fail startup if no effective allowlist users are configured |
+| `ALLOWLIST_BOOTSTRAP_ENABLED` | `true` | Sync `OWNER_USER_ID` + `ALLOWED_USER_IDS` into RBAC at startup |
 | `ALLOW_BOT_MESSAGES` | `false` | Accept bot-origin messages (testing) |
 | `DEV_AGENT_WEBHOOK_NAME` | `zetherion-dev-agent` | Trusted dev webhook sender |
 | `DEV_AGENT_WEBHOOK_ID` | empty | Optional Discord webhook ID allowlist for dev-agent ingestion |
@@ -255,8 +257,6 @@ Runtime settings/secrets APIs are exposed by the skills service:
 | `CGS_DOCUMENT_MUTATION_RPM` | `30` | Tenant-aware document mutation rate-limit bucket (requests/minute) |
 | `CGS_ADMIN_MUTATION_RPM` | `20` | Tenant-aware internal admin mutation rate-limit bucket (requests/minute) |
 | `ZETHERION_SKILLS_API_SECRET` | unset | Optional override secret for CGS gateway -> skills API calls |
-| `CGS_SESSION_COOKIE_NAME` | `cgs_session` | Next.js `/cgs` BFF session cookie name (HttpOnly token source) |
-| `CGS_GATEWAY_BASE_URL` | `http://zetherion-ai-traefik:8443/service/ai/v1` | Next.js `/cgs` BFF upstream base URL |
 | `CGS_BLOG_PUBLISH_URL` | empty | Windows promotions secret key for CGS publish adapter URL (stored via DPAPI blob, not repo `.env`) |
 | `CGS_BLOG_PUBLISH_TOKEN` | unset | Windows promotions secret key for CGS publish auth token |
 | `GITHUB_PROMOTION_TOKEN` | unset | Windows promotions secret key used to call GitHub Releases/PR APIs |
@@ -335,6 +335,18 @@ Encrypted blob path: `C:\ZetherionAI\data\secrets\promotions.bin`
 | `LOG_FILE_BACKUP_COUNT` | `10` | Backup log count |
 | `LOG_ERROR_FILE_ENABLED` | `true` | Dedicated warning/error log |
 | `LOG_FILE_PREFIX` | `zetherion_ai` | Log file prefix |
+
+---
+
+## Backup and Recovery
+
+| Variable | Default | Description |
+|---|---|---|
+| `BACKUP_AGE_RECIPIENT` | empty | age recipient public key for encrypted backup archives |
+| `BACKUP_AGE_IDENTITY` | empty | age private identity key path used by verify/restore |
+| `BACKUP_DIRECTORY` | `$HOME/.zetherion-backups` | Local encrypted backup destination |
+| `BACKUP_RETENTION_COUNT` | `14` | Number of archives retained before pruning |
+| `BACKUP_STATE_DIR` | `data` | Host persistent state path included in backup payload |
 
 ---
 
