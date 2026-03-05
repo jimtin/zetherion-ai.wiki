@@ -242,6 +242,29 @@ Backward-compatible alias for the Google provider callback
 
 ---
 
+## Bridge Ingest
+
+### POST /bridge/v1/tenants/{tenant_id}/messaging/ingest
+
+Bridge-only tenant messaging ingest endpoint.
+
+- Requires `X-API-Secret`.
+- Requires signed bridge headers:
+  - `X-Bridge-Timestamp`
+  - `X-Bridge-Nonce`
+  - `X-Bridge-Signature`
+- Rejects replayed nonce values.
+
+Tenant-admin alias for bridge ingest is available under
+`/admin/tenants/{tenant_id}/messaging/ingest` and is bridge-signature
+authenticated (no admin actor envelope).
+
+Internal tenant messaging management is available under
+`/admin/tenants/{tenant_id}/messaging/*`, including provider config, chat
+policies, message listing, and queued send operations.
+
+---
+
 ## User Management
 
 ### GET /users
