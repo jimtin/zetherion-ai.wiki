@@ -326,9 +326,15 @@ Complete worker registration and optionally rotate session credentials.
 
 Submit node heartbeat and health/capability metadata.
 
+- Updates worker `health_score` and may auto-quarantine unhealthy nodes based on
+  tenant security policy thresholds.
+
 ### POST /worker/v1/nodes/{node_id}/jobs/claim
 
 Claim next eligible worker job based on capability policy.
+
+- Claims are gated by rollout stage (`disabled|canary|general`), node canary
+  allowlisting in canary mode, heartbeat freshness, and minimum health score.
 
 ### POST /worker/v1/nodes/{node_id}/jobs/{job_id}/result
 
@@ -380,6 +386,20 @@ Cancel a worker job and mark the associated step/plan blocked/failed.
 ### GET /admin/tenants/{tenant_id}/workers/events
 
 List worker lifecycle/job events (optional filters: `node_id`, `job_id`, `limit`).
+
+### GET /admin/tenants/{tenant_id}/workers/messaging/grants
+
+List scoped worker messaging grants (filters: `node_id`, `provider`, `chat_id`,
+`include_expired`, `include_revoked`, `limit`).
+
+### PUT /admin/tenants/{tenant_id}/workers/nodes/{node_id}/messaging/grants/{provider}/{chat_id}
+
+Create/update one TTL-limited worker messaging grant for a specific node/chat with
+permission scope (`allow_read`, `allow_send`) and optional `redacted_payload`.
+
+### DELETE /admin/tenants/{tenant_id}/workers/messaging/grants/{grant_id}
+
+Revoke one worker messaging grant immediately.
 
 ---
 
